@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       request_sha256:
-        description: Reviewed apt-releases request SHA-256 on master
+        description: Reviewed apt-releases SHA-256 on master, or preflight for a read-only check
         required: true
         type: string
 
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   plan:
-    if: github.repository == 'XiaoRGEEK/DownloadCenterTemplate' && github.ref == 'refs/heads/master'
+    if: github.repository == 'XiaoRGEEK/DownloadCenterTemplate' && github.ref == 'refs/heads/master' && inputs.request_sha256 != 'preflight'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -70,10 +70,12 @@ jobs:
 
   apt-publish:
     needs: verify
-    environment: release-publishing
+    environment: apt-publishing
+    timeout-minutes: 55
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
     env:
       VERIFIED_REQUEST: ${{ needs.verify.outputs.verified }}
       REQUEST: ${{ inputs.request_sha256 }}
@@ -108,30 +110,59 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
-          mkdir "$RUNNER_TEMP/apt-tools"
+          mkdir -m 700 "$RUNNER_TEMP/apt-tools"
           cd "$RUNNER_TEMP/apt-tools"
           curl --fail --silent --show-error --location --proto '=https' --retry 3 \
             --output tosutil https://tos-tools.tos-cn-beijing.volces.com/linux/amd64/tosutil
           echo "$EXPECTED  tosutil" | sha256sum -c -
           chmod 0700 tosutil
           echo "$PWD" >> "$GITHUB_PATH"
-      - name: Use the protected APT writer
+      - name: Exchange GitHub OIDC for a scoped session and publish the verified asset
         env:
-          TOS_ENDPOINT: ${{ secrets.TOS_ENDPOINT }}
-          TOS_REGION: ${{ secrets.TOS_REGION }}
-          ACCESS: ${{ secrets.APT_TOS_ACCESS_KEY_ID }}
-          SECRET: ${{ secrets.APT_TOS_SECRET_ACCESS_KEY }}
-          TOKEN: ${{ secrets.APT_TOS_SECURITY_TOKEN }}
+          APT_TOS_ROLE_TRN: ${{ secrets.APT_TOS_ROLE_TRN }}
         run: |
           set -euo pipefail
           umask 077
           export HOME="$RUNNER_TEMP/apt-home"
-          mkdir "$HOME"
-          args=(config "-e=${TOS_ENDPOINT:?}" "-re=${TOS_REGION:?}" "-i=${ACCESS:?}" "-k=${SECRET:?}")
-          if [[ -n "$TOKEN" ]]; then args+=("-t=$TOKEN"); fi
-          tosutil "${args[@]}" >/dev/null
-      - name: Publish and verify public HTTPS readback
+          mkdir -m 700 "$HOME"
+          trap 'rm -f -- "$HOME/.tosutilconfig"' EXIT
+          python3 -B -m scripts.apt_oidc
+          python3 -B -m scripts.apt_release publish "$REQUEST" "$RUNNER_TEMP/snapshot.tar" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  apt-preflight:
+    if: github.repository == 'XiaoRGEEK/DownloadCenterTemplate' && github.ref == 'refs/heads/master' && inputs.request_sha256 == 'preflight'
+    environment: apt-publishing
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install digest-pinned tosutil
+        env:
+          EXPECTED: ${{ vars.APT_TOSUTIL_SHA256 }}
         run: |
           set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          mkdir -m 700 "$RUNNER_TEMP/apt-tools"
+          cd "$RUNNER_TEMP/apt-tools"
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 \
+            --output tosutil https://tos-tools.tos-cn-beijing.volces.com/linux/amd64/tosutil
+          echo "$EXPECTED  tosutil" | sha256sum -c -
+          chmod 0700 tosutil
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Check a short-lived read-only session against the testing entry
+        env:
+          APT_TOS_ROLE_TRN: ${{ secrets.APT_TOS_ROLE_TRN }}
+        run: |
+          set -euo pipefail
+          umask 077
           export HOME="$RUNNER_TEMP/apt-home"
-          python3 -B -m scripts.apt_release publish "$REQUEST" "$RUNNER_TEMP/snapshot.tar" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -m 700 "$HOME"
+          trap 'rm -f -- "$HOME/.tosutilconfig"' EXIT
+          python3 -B -m scripts.apt_oidc
+          python3 -B -m scripts.apt_transport preflight | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,7 @@
-"""Transport for an independently approved, verified APT handoff. No CLI.
+"""Transport for an independently approved, verified APT handoff.
 
-The protected release-publishing job must serialize all writers to apt/ through
+The only CLI command runs one read-only probe in a separate preflight job.
+The protected apt-publishing job must serialize all writers to apt/ through
 tos-apt-production. The stat/cp sequence is not an atomic object-store CAS.
 Retries rerun the same approved handoff, never a blind retry of a failed PUT.
 """
@@ -12,7 +13,9 @@ import http.client
 import os
 import re
 import shutil
+import stat
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -25,6 +28,7 @@ else:
 
 _REPO = "XiaoRGEEK/DownloadCenterTemplate"
 _HOST = "software.xiao-r.com"
+_PROBE = "apt/testing/ubuntu/dists/resolute/InRelease"
 _KEY = re.compile(
     r"apt/(?:testing|stable)/"
     r"(?:(?:debian|ubuntu)/pool/[a-f0-9]{64}\.deb|"
@@ -40,14 +44,14 @@ def _destination(key):
     return "tos://software2/" + key
 
 
-def _job():
+def _require_job(name):
     # Defense in depth. Authorization belongs to the protected workflow.
     expected = {
         "GITHUB_ACTIONS": "true",
         "GITHUB_REPOSITORY": _REPO,
         "GITHUB_REF": "refs/heads/master",
         "GITHUB_EVENT_NAME": "workflow_dispatch",
-        "GITHUB_JOB": "apt-publish",
+        "GITHUB_JOB": name,
         "GITHUB_WORKFLOW_REF": f"{_REPO}/.github/workflows/publish-apt.yml@refs/heads/master",
     }
     if (
@@ -55,6 +59,48 @@ def _job():
         or os.getenv("TOS_BUCKET", "software2") != "software2"
     ):
         raise RuntimeError("TOS transport requires the controlled APT job")
+
+
+def _job():
+    _require_job("apt-publish")
+
+
+def _runner_files():
+    """Use only the pinned executable and private credentials from this job."""
+    root = Path(os.getenv("RUNNER_TEMP", ""))
+    home = root / "apt-home"
+    tools = root / "apt-tools"
+    binary = tools / "tosutil"
+    config = home / ".tosutilconfig"
+    try:
+        if (
+            not root.is_absolute()
+            or not str(root).isprintable()
+            or root.resolve(strict=True) != root
+        ):
+            raise ValueError
+        for folder in (home, tools):
+            info = folder.lstat()
+            if (
+                not stat.S_ISDIR(info.st_mode)
+                or info.st_uid != os.geteuid()
+                or stat.S_IMODE(info.st_mode) != 0o700
+            ):
+                raise ValueError
+        for path, mode in ((binary, 0o700), (config, 0o600)):
+            info = path.lstat()
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.geteuid()
+                or info.st_nlink != 1
+                or stat.S_IMODE(info.st_mode) != mode
+                or not info.st_size
+                or (path == config and info.st_size > 128 * 1024)
+            ):
+                raise ValueError
+    except (OSError, RuntimeError, ValueError):
+        raise RuntimeError("Missing or unsafe private TOS runner files") from None
+    return binary, config
 
 
 def _limit_index_file():
@@ -65,11 +111,27 @@ def _limit_index_file():
     resource.setrlimit(resource.RLIMIT_FSIZE, (apt_verify.LIMIT, apt_verify.LIMIT))
 
 
-def _run(*args, index_only=False):
-    _job()
+def _run(*args, index_only=False, preflight=False):
+    if preflight:
+        _require_job("apt-preflight")
+        if args != ("stat", _destination(_PROBE)) or index_only:
+            raise RuntimeError("APT preflight only permits the fixed InRelease stat")
+    else:
+        _job()
+    if (
+        not args
+        or args[0] not in ("stat", "cp")
+        or any(a.startswith("-conf") for a in args)
+    ):
+        raise RuntimeError("Unexpected tosutil arguments")
+    binary, config = _runner_files()
+    home = str(config.parent)
     try:
         result = subprocess.run(
-            ["tosutil", *args],
+            [str(binary), *args, "-conf=" + str(config)],
+            cwd=home,
+            env={"HOME": home, "PATH": "/usr/bin:/bin", "LC_ALL": "C"},
+            umask=0o077,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -77,18 +139,21 @@ def _run(*args, index_only=False):
             preexec_fn=_limit_index_file if index_only else None,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise RuntimeError("Cannot complete tosutil operation") from exc
-    if result.returncode == 0:
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError("Cannot complete tosutil operation") from None
+    if args[0] == "stat":
+        # Do not echo tool diagnostics or turn a permission failure into absence.
+        statuses = re.findall(rb"Status \[(\d+)\]", result.stdout)
+        if b"403" in statuses or b"AccessDenied" in result.stdout:
+            raise RuntimeError("TOS stat denied (HTTP 403)")
+        if b"NoSuchBucket" in result.stdout:
+            raise RuntimeError("TOS bucket unavailable")
+        if result.returncode and statuses == [b"404"]:
+            return False
+        if not result.returncode and statuses in ([], [b"200"]):
+            return True
+    elif result.returncode == 0:
         return True
-    # Never treat a credential, endpoint, permission or download error as absence.
-    if (
-        args[0] == "stat"
-        and re.findall(rb"Status \[(\d+)\]", result.stdout) == [b"404"]
-        and b"NoSuchBucket" not in result.stdout
-        and b"AccessDenied" not in result.stdout
-    ):
-        return False
     raise RuntimeError(f"tosutil {args[0]} failed")
 
 
@@ -337,3 +402,18 @@ def publish(
         "reused": len(rows) - written,
         "replayed": replayed,
     }
+
+
+def main(argv):
+    if argv != ["preflight"]:
+        raise SystemExit("Usage: python3 -B -m scripts.apt_transport preflight")
+    try:
+        present = _run("stat", _destination(_PROBE), preflight=True)
+    except RuntimeError as exc:
+        raise SystemExit(f"APT preflight failed: {exc}") from None
+    status = "HTTP 200 (present)" if present else "HTTP 404 (absent)"
+    print(f"APT preflight stat {_PROBE}: {status}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
