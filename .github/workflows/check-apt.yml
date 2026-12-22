@@ -1,0 +1,40 @@
+name: Check APT pull request
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  check-apt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: guard
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          path: candidate
+          persist-credentials: false
+      - name: Compare the merge tree with its trusted base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git -C candidate rev-parse HEAD^1)" == "$BASE_SHA" ]]
+          if [[ -f guard/scripts/check_apt_pr.py ]]; then
+            cd guard
+          else
+            # Bootstrap only for the PR introducing the guard itself.
+            cd candidate
+          fi
+          python3 -B -m scripts.check_apt_pr "$GITHUB_WORKSPACE/candidate" "$BASE_SHA" "$MERGE_SHA"

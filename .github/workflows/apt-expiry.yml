@@ -1,0 +1,17 @@
+name: Check public APT expiry
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "27 1 * * *"
+permissions:
+  contents: read
+jobs:
+  check-expiry:
+    if: github.repository == 'XiaoRGEEK/DownloadCenterTemplate' && github.ref == 'refs/heads/master' && vars.APT_EXPIRY_CHECK == 'enabled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -B -m scripts.apt_expiry

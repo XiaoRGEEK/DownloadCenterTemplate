@@ -1,0 +1,137 @@
+name: Publish one reviewed APT snapshot
+run-name: APT approval ${{ inputs.request_sha256 }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_sha256:
+        description: Reviewed apt-releases request SHA-256 on master
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tos-apt-production
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'XiaoRGEEK/DownloadCenterTemplate' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate the reviewed request and predecessor
+        env:
+          REQUEST: ${{ inputs.request_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 -B -m scripts.apt_release check "$REQUEST" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -B -m unittest discover -s tests -p 'test_apt_*.py'
+
+  verify:
+    needs: plan
+    outputs:
+      verified: ${{ steps.validate.outputs.verified }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      REQUEST: ${{ inputs.request_sha256 }}
+      APT_TESTING_KEY_SHA256: ${{ vars.APT_TESTING_KEY_SHA256 }}
+      APT_TESTING_SIGNER: ${{ vars.APT_TESTING_SIGNER }}
+      APT_STABLE_KEY_SHA256: ${{ vars.APT_STABLE_KEY_SHA256 }}
+      APT_STABLE_SIGNER: ${{ vars.APT_STABLE_SIGNER }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download exactly one reviewed draft asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B -m scripts.apt_release check "$REQUEST"
+          tag="apt-$REQUEST"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,assets |
+            jq -e --arg tag "$tag" '.tagName == $tag and .isDraft == true and ([.assets[].name] == ["snapshot.tar"])'
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern snapshot.tar --dir "$RUNNER_TEMP"
+      - name: Check the reviewed archive, both signatures and every package before configuring TOS
+        id: validate
+        run: |
+          set -euo pipefail
+          python3 -B -m scripts.apt_release verify "$REQUEST" "$RUNNER_TEMP/snapshot.tar"
+          echo "verified=$REQUEST" >> "$GITHUB_OUTPUT"
+
+  apt-publish:
+    needs: verify
+    environment: release-publishing
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERIFIED_REQUEST: ${{ needs.verify.outputs.verified }}
+      REQUEST: ${{ inputs.request_sha256 }}
+      APT_TESTING_KEY_SHA256: ${{ vars.APT_TESTING_KEY_SHA256 }}
+      APT_TESTING_SIGNER: ${{ vars.APT_TESTING_SIGNER }}
+      APT_STABLE_KEY_SHA256: ${{ vars.APT_STABLE_KEY_SHA256 }}
+      APT_STABLE_SIGNER: ${{ vars.APT_STABLE_SIGNER }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download exactly one reviewed draft asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B -m scripts.apt_release check "$REQUEST"
+          tag="apt-$REQUEST"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,assets |
+            jq -e --arg tag "$tag" '.tagName == $tag and .isDraft == true and ([.assets[].name] == ["snapshot.tar"])'
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern snapshot.tar --dir "$RUNNER_TEMP"
+      - name: Bind the second download to the verified request before configuring credentials
+        run: |
+          set -euo pipefail
+          [[ "$VERIFIED_REQUEST" == "$REQUEST" ]]
+          expected=$(jq -er '.asset_sha256' "apt-releases/$REQUEST.json")
+          echo "$expected  $RUNNER_TEMP/snapshot.tar" | sha256sum -c -
+      - name: Install digest-pinned tosutil
+        env:
+          EXPECTED: ${{ vars.APT_TOSUTIL_SHA256 }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          mkdir "$RUNNER_TEMP/apt-tools"
+          cd "$RUNNER_TEMP/apt-tools"
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 \
+            --output tosutil https://tos-tools.tos-cn-beijing.volces.com/linux/amd64/tosutil
+          echo "$EXPECTED  tosutil" | sha256sum -c -
+          chmod 0700 tosutil
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Use the protected APT writer
+        env:
+          TOS_ENDPOINT: ${{ secrets.TOS_ENDPOINT }}
+          TOS_REGION: ${{ secrets.TOS_REGION }}
+          ACCESS: ${{ secrets.APT_TOS_ACCESS_KEY_ID }}
+          SECRET: ${{ secrets.APT_TOS_SECRET_ACCESS_KEY }}
+          TOKEN: ${{ secrets.APT_TOS_SECURITY_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export HOME="$RUNNER_TEMP/apt-home"
+          mkdir "$HOME"
+          args=(config "-e=${TOS_ENDPOINT:?}" "-re=${TOS_REGION:?}" "-i=${ACCESS:?}" "-k=${SECRET:?}")
+          if [[ -n "$TOKEN" ]]; then args+=("-t=$TOKEN"); fi
+          tosutil "${args[@]}" >/dev/null
+      - name: Publish and verify public HTTPS readback
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/apt-home"
+          python3 -B -m scripts.apt_release publish "$REQUEST" "$RUNNER_TEMP/snapshot.tar" | tee -a "$GITHUB_STEP_SUMMARY"
