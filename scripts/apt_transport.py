@@ -283,7 +283,9 @@ def confirm_active(backend, doc: dict) -> dict:
     return fields
 
 
-def publish(source: Path, doc: dict, backend) -> dict:
+def publish(
+    source: Path, doc: dict, backend, *, before_switch=None, recovery=None
+) -> dict:
     """Publish only after prior approval, trusted key matching and signature verification."""
     apt_verify.validate(doc)
     rows = doc["objects"]
@@ -308,14 +310,17 @@ def publish(source: Path, doc: dict, backend) -> dict:
         if previous[key] is not None:
             if row["cache_control"] == apt_verify.IMMUTABLE:
                 raise RuntimeError(f"Immutable object conflict: {key}")
-            if active is None:
+            if active is None and (recovery or {}).get(key) != previous[key]:
                 raise RuntimeError(f"Unexpected fixed object under empty base: {key}")
 
     written = 0
     for row in rows:
         key = row["key"]
-        if row is entry and backend.read(key) != active:
-            raise RuntimeError("InRelease changed during publication")
+        if row is entry:
+            if before_switch:
+                before_switch()
+            if backend.read(key) != active:
+                raise RuntimeError("InRelease changed during publication")
         if previous[key] != row["sha256"]:
             backend.put(source / row["path"], row, previous[key])
             written += 1

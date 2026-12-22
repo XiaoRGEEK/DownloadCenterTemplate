@@ -9,6 +9,24 @@
 *.zip
 *.blockmap
 
+# The public APT repository accepts reviewed JSON requests only.
+*.deb
+*.udeb
+*.ddeb
+snapshot.tar
+*.gpg
+*.pgp
+*.asc
+*.kbx
+*.pfx
+.gnupg/
+.ssh/
+private-keys-v1.d/
+id_rsa
+id_dsa
+id_ed25519
+id_ecdsa
+
 # Credentials and local TOS state.
 .env
 *.p8

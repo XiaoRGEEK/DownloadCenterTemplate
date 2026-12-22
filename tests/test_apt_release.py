@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from test_apt_transport import Fake, fixture, sha
 
+from scripts import apt_expiry
 from scripts import apt_release as app
 
 
@@ -35,7 +36,9 @@ class ApprovalTests(unittest.TestCase):
         self.addCleanup(self.env.stop)
         self.backend = Fake()
 
-    def sample(self, version="one", action="testing", previous=None, tested=None):
+    def sample(
+        self, version="one", action="testing", previous=None, tested=None, change=None
+    ):
         folder = self.work / (version + action)
         channel = "testing" if action in ("testing", "renew-testing") else "stable"
         base = (
@@ -62,13 +65,61 @@ class ApprovalTests(unittest.TestCase):
             else sha(version.encode()),
             "candidates": {sha(version.encode()): [doc["objects"][0]["sha256"]]},
         }
+        receipt = None
+        if tested and change != "omit":
+            fixture_doc = app.load(self.requests, tested)["delivery"]
+            receipt = self.work / "client.json"
+            rows = [{"architecture": "arm64", "sha256": doc["objects"][0]["sha256"]}]
+            data = {
+                "channel": "testing",
+                "target": doc["target"],
+                "endpoint": "https://software.xiao-r.com/apt/testing/ubuntu",
+                "expected": version,
+                "candidate": version,
+                "inrelease_sha256": fixture_doc["objects"][-1]["sha256"],
+                "key_sha256": fixture_doc["key_sha256"],
+                "packages": rows,
+                "steps": [{"step": "install", "version": version, "installed": rows}],
+                "private": "never include this",
+            }
+            if change:
+                data.update(change)
+            receipt.write_text(json.dumps(data))
         with patch.object(app.apt_candidates, "from_snapshot", return_value=groups):
             identity = app.prepare(
-                folder, out, self.requests, folder / "request.json", previous, tested
+                folder,
+                out,
+                self.requests,
+                folder / "request.json",
+                previous,
+                tested,
+                receipt,
             )
         name = identity + ".json"
         shutil.copyfile(out / name, self.requests / name)
         return identity, out / "snapshot.tar"
+
+    def test_receipt_required_and_bound(self):
+        first, _ = self.sample()
+        for change in (
+            "omit",
+            {"channel": "stable"},
+            {"target": "ubuntu/resolute/arm64/lyrical"},
+            {"candidate": "wrong"},
+            {"steps": []},
+            {"packages": []},
+            {"key_sha256": "0" * 64},
+            {"inrelease_sha256": "0" * 64},
+            {"endpoint": "http://localhost"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.sample("one", "promote", tested=first, change=change)
+        promoted, _ = self.sample("one", "promote", tested=first)
+        request = app.check(self.requests, promoted)
+        self.assertNotIn("never include this", json.dumps(request))
+        self.assertEqual(
+            request["acceptance"]["report"], app.digest(self.work / "client.json")
+        )
 
     def test_manifest_bound_to_approved_bytes(self):
         first, asset = self.sample()
@@ -184,6 +235,87 @@ class ApprovalTests(unittest.TestCase):
         }
         self.assertRaises(ValueError, app.issued, expired)
         self.assertEqual(app.issued(expired, allow_expired=True).year, 2020)
+
+    def test_expiry_observer_binds_live_entry_to_approved_release(self):
+        self.sample()
+        entry = (
+            self.work / "onetesting" / "root" / "dists" / "noble" / "InRelease"
+        ).read_bytes()
+        with (
+            patch.object(apt_expiry, "fetch", return_value=entry) as fetch,
+            patch("builtins.print"),
+        ):
+            self.assertEqual(apt_expiry.monitor(self.requests), 0)
+            fetch.return_value = entry + b"x"
+            self.assertEqual(apt_expiry.monitor(self.requests), 1)
+            fetch.return_value = entry
+            with patch.object(
+                app, "issued", side_effect=ValueError("near expiry")
+            ) as issued:
+                self.assertEqual(apt_expiry.monitor(self.requests), 1)
+                self.assertEqual(issued.call_args.kwargs["minimum"].days, 3)
+
+    def test_expiry_checked_immediately_before_switch(self):
+        first, asset = self.sample()
+        with (
+            patch.object(app, "issued", side_effect=[None, ValueError("expiry")]),
+            self.assertRaisesRegex(ValueError, "expiry"),
+        ):
+            app.process(self.requests, first, asset, self.backend, first)
+        self.assertEqual(len(self.backend.sent), 9)
+        self.assertFalse(any(name.endswith("/InRelease") for name in self.backend.sent))
+
+    def test_resign_after_interrupted_first_upload(self):
+        first, _ = self.sample()
+        req = app.load(self.requests, first)
+        doc = req["delivery"]
+        for row in doc["objects"][:-1]:
+            self.backend.data[row["key"]] = (
+                self.work / "onetesting" / "root" / row["path"]
+            ).read_bytes()
+        path = self.work / "onetesting"
+        for row in doc["objects"][-3:]:
+            obj = path / "root" / row["path"]
+            raw = (
+                obj.read_bytes()
+                .replace(b"2040", b"2041")
+                .replace(b"example ", b"example2 ")
+            )
+            obj.write_bytes(raw)
+            row.update(size=len(raw), sha256=sha(raw))
+        (path / "delivery.json").write_text(json.dumps(doc))
+        out = self.work / "re-signed"
+        with patch.object(
+            app.apt_candidates, "from_snapshot", return_value=req["groups"]
+        ):
+            identity = app.prepare(
+                path, out, self.requests, path / "request.json", resume_first=first
+            )
+        name = identity + ".json"
+        shutil.copyfile(out / name, self.requests / name)
+        args = self.requests, identity, out / "snapshot.tar", self.backend, identity
+        key = doc["objects"][-2]["key"]
+        original = self.backend.data[key]
+        self.backend.data[key] = b"unexpected"
+        with self.assertRaisesRegex(RuntimeError, "Unexpected fixed"):
+            app.process(*args)
+        self.assertFalse(self.backend.sent)
+        self.backend.data[key] = original
+        self.assertEqual(app.process(*args)["written"], 3)
+        self.assertEqual(app.process(*args)["written"], 0)
+        with (
+            self.assertRaisesRegex(ValueError, "same initial"),
+            patch.object(
+                app.apt_candidates, "from_snapshot", return_value=req["groups"]
+            ),
+        ):
+            app.prepare(
+                path,
+                self.work / "unchanged",
+                self.requests,
+                path / "request.json",
+                resume_first=identity,
+            )
 
     def test_workflow_is_separate_and_manual(self):
         text = (
