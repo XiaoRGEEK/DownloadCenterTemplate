@@ -7,11 +7,23 @@ import os
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from scripts import apt_transport as tx
 from scripts.apt_verify import IMMUTABLE, REVALIDATE
+
+JOB = {
+    "GITHUB_ACTIONS": "true",
+    "GITHUB_REPOSITORY": "XiaoRGEEK/DownloadCenterTemplate",
+    "GITHUB_REF": "refs/heads/master",
+    "GITHUB_EVENT_NAME": "workflow_dispatch",
+    "GITHUB_JOB": "apt-publish",
+    "GITHUB_WORKFLOW_REF": "XiaoRGEEK/DownloadCenterTemplate/.github/workflows/publish-apt.yml@refs/heads/master",
+    "TOS_BUCKET": "software2",
+}
+PROBE = "tos://software2/apt/testing/ubuntu/dists/resolute/InRelease"
 
 
 def sha(raw):
@@ -114,6 +126,29 @@ class TransportTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
+        self.runner = root.resolve() / "runner"
+        self.tool = self.runner / "apt-tools/tosutil"
+        self.config = self.runner / "apt-home/.tosutilconfig"
+        for file, mode in [(self.tool, 0o700), (self.config, 0o600)]:
+            file.parent.mkdir(mode=0o700, parents=True)
+            file.write_bytes(b"mock-only")
+            file.chmod(mode)
+        environment = patch.dict(
+            os.environ,
+            {
+                **JOB,
+                "RUNNER_TEMP": str(self.runner),
+                "HOME": "/unused",
+                "PATH": "/untrusted",
+                "GH_TOKEN": "must-never-appear",
+                "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "must-never-appear",
+                "TOS_ACCESS_KEY_ID": "must-never-appear",
+                "HTTPS_PROXY": "must-never-appear",
+            },
+            clear=True,
+        )
+        environment.start()
+        self.addCleanup(environment.stop)
         self.source = root / "first"
         self.doc = fixture(self.source, b"1")
         self.rows = self.doc["objects"]
@@ -309,18 +344,9 @@ class TransportTests(unittest.TestCase):
                 tx.Tos().read(key)
 
     def test_only_explicit_control_job_context_passes(self):
-        job = {
-            "GITHUB_ACTIONS": "true",
-            "GITHUB_REPOSITORY": "XiaoRGEEK/DownloadCenterTemplate",
-            "GITHUB_REF": "refs/heads/master",
-            "GITHUB_EVENT_NAME": "workflow_dispatch",
-            "GITHUB_JOB": "apt-publish",
-            "GITHUB_WORKFLOW_REF": "XiaoRGEEK/DownloadCenterTemplate/.github/workflows/publish-apt.yml@refs/heads/master",
-            "TOS_BUCKET": "software2",
-        }
-        with patch.dict(os.environ, job, clear=True):
+        with patch.dict(os.environ, JOB, clear=True):
             tx._job()
-            for field in job:
+            for field in JOB:
                 with (
                     self.subTest(field=field),
                     patch.dict(os.environ, {field: "other"}),
@@ -328,12 +354,24 @@ class TransportTests(unittest.TestCase):
                 ):
                     tx._job()
 
+    def assert_private_execution(self, args, kwargs):
+        home = str(self.config.parent)
+        self.assertEqual(args[0], str(self.tool))
+        self.assertEqual(args[-1], "-conf=" + str(self.config))
+        self.assertEqual(kwargs["cwd"], home)
+        self.assertEqual(kwargs["umask"], 0o077)
+        self.assertEqual(
+            kwargs["env"], {"HOME": home, "PATH": "/usr/bin:/bin", "LC_ALL": "C"}
+        )
+        self.assertNotIn("must-never-appear", repr((args, kwargs)))
+
     def test_tos_stat_and_authenticated_readback(self):
         def cli(args, **kwargs):
+            self.assert_private_execution(args, kwargs)
             self.assertEqual(args[2], "tos://software2/" + self.entry)
             if args[1] == "cp":
                 Path(args[3]).write_bytes(b"object")
-                self.assertEqual(args[-1], "-vchecksum")
+                self.assertEqual(args[-2], "-vchecksum")
             return subprocess.CompletedProcess(args, 0, b"")
 
         with patch.object(tx, "_job"), patch("subprocess.run", side_effect=cli):
@@ -352,6 +390,104 @@ class TransportTests(unittest.TestCase):
                 else:
                     with self.assertRaises(RuntimeError):
                         tx.Tos().read(self.entry)
+
+    def test_preflight_stat_only_distinguishes_absent_denied_and_uncertain(self):
+        with patch.dict(os.environ, GITHUB_JOB="apt-preflight"):
+            for rc, output, expected in [
+                (0, b"Object summary", "HTTP 200"),
+                (1, b"Status [404] NoSuchKey", "HTTP 404"),
+                (1, b"Status [403] AccessDenied", "HTTP 403"),
+                (1, b"Status [404] NoSuchBucket", "bucket unavailable"),
+                (1, b"Status [500] Status [404]", "stat failed"),
+                (0, b"Status [404]", "stat failed"),
+            ]:
+                result = subprocess.CompletedProcess(
+                    [], rc, output + b" private-diagnostic"
+                )
+                stdout = io.StringIO()
+                with (
+                    self.subTest(output=output),
+                    patch("subprocess.run", return_value=result) as call,
+                    redirect_stdout(stdout),
+                ):
+                    if expected in ("HTTP 200", "HTTP 404"):
+                        tx.main(["preflight"])
+                        message = stdout.getvalue()
+                    else:
+                        with self.assertRaises(SystemExit) as failure:
+                            tx.main(["preflight"])
+                        message = str(failure.exception)
+                    self.assertIn(expected, message)
+                    self.assertNotIn("private-diagnostic", message)
+                    call.assert_called_once()
+                    args = call.call_args.args[0]
+                    self.assert_private_execution(args, call.call_args.kwargs)
+                    self.assertEqual(args[1:-1], ["stat", PROBE])
+
+    def test_preflight_cannot_override_context_command_or_key(self):
+        with patch("subprocess.run") as call:
+            with self.assertRaises(SystemExit):
+                tx.main(["preflight"])
+            with patch.dict(os.environ, GITHUB_JOB="apt-preflight"):
+                for field in JOB:
+                    with (
+                        self.subTest(field=field),
+                        patch.dict(os.environ, {field: "other"}),
+                        self.assertRaises(SystemExit),
+                    ):
+                        tx.main(["preflight"])
+                for argv in (
+                    [],
+                    ["publish"],
+                    ["preflight", "cp"],
+                    ["preflight", PROBE],
+                ):
+                    with self.assertRaises(SystemExit):
+                        tx.main(argv)
+                for args in [
+                    ("stat", PROBE.replace("testing", "stable")),
+                    ("stat", PROBE, "-conf=/tmp/other"),
+                    ("cp", "local", PROBE),
+                ]:
+                    with self.assertRaises(RuntimeError):
+                        tx._run(*args, preflight=True)
+                with self.assertRaises(RuntimeError):
+                    tx.Tos().read(self.entry)
+                with self.assertRaises(RuntimeError):
+                    tx.Tos().put(self.source / self.deb["path"], self.deb, None)
+            with self.assertRaises(RuntimeError):
+                tx._run("stat", PROBE, "-conf=/tmp/other")
+            call.assert_not_called()
+
+    def test_runner_paths_permissions_and_ownership_fail_closed(self):
+        def reject():
+            with self.assertRaisesRegex(RuntimeError, "runner files"):
+                tx.Tos().read(self.entry)
+
+        with patch("subprocess.run") as call:
+            with patch.dict(os.environ, RUNNER_TEMP="relative"):
+                reject()
+            with patch("os.geteuid", return_value=os.geteuid() + 1):
+                reject()
+            for path in (self.tool, self.config, self.tool.parent, self.config.parent):
+                current = path.stat().st_mode & 0o777
+                path.chmod(current | 0o040)
+                reject()
+                path.chmod(current)
+                moved = path.rename(path.with_name("moved"))
+                path.symlink_to(moved)
+                reject()
+                path.unlink()
+                moved.rename(path)
+            link = self.runner / "link"
+            os.link(self.config, link)
+            reject()
+            link.unlink()
+            self.config.write_bytes(b"")
+            reject()
+            self.config.unlink()
+            reject()
+            call.assert_not_called()
 
     def test_tos_precondition_and_upload_arguments(self):
         path = self.source / self.deb["path"]

@@ -36,10 +36,18 @@ python3 -B -m scripts.apt_release prepare "$signed" "$out" --snapshot "$snapshot
 
 - 核实桶现状、版本控制、缓存和目录占用。限制写入者只操作指定的 `apt/` 范围，禁止删除。只有本作业可写。作业使用 `tos-apt-production` 串行组，写前回读不能代替服务端原子条件写入。如果还有外部并发写入者，先停用本作业并解决权限或条件写入问题。
 - 独立核准测试和正式签名身份。分别设置仓库变量 `APT_TESTING_KEY_SHA256`、`APT_TESTING_SIGNER`、`APT_STABLE_KEY_SHA256`、`APT_STABLE_SIGNER`。摘要为小写 SHA-256，签名者是实际签名密钥的完整大写指纹。不得从待验清单现场取得信任值。演练密钥和演练快照禁止上线。签名私钥留在签名端。
-- 核对 `APT_TOSUTIL_SHA256` 和工具来源，确认受保护环境 `release-publishing` 的审批人、分支限制与区域。沿用 `TOS_ENDPOINT` 和 `TOS_REGION`，写入使用范围受限的环境凭据 `APT_TOS_ACCESS_KEY_ID`、`APT_TOS_SECRET_ACCESS_KEY` 和可选 `APT_TOS_SECURITY_TOKEN`。检查原自动任务的权限无法绕过独立审批。
+- 核对 `APT_TOSUTIL_SHA256` 和工具来源。APT 专用 GitHub 环境为 `apt-publishing`，只允许 `master` 分支，要求 `XiaoRGEEK` 审批并禁止触发者自批。原下载任务的 `release-publishing` 不变。将角色标识存入该环境的 Secret `APT_TOS_ROLE_TRN`，避免公开日志显示云账号编号。火山引擎核对 GitHub OIDC 身份后签发短期凭据。禁止回退到原有的 TOS 密钥。核实原自动任务没有对 APT 目录的写入路径。
 - 确认 master 分支保护和 `XiaoRGEEK` 的审核要求有效。原有 master 推送任务仍会运行原有检查和站点部署。新请求目录与原 `releases/`、下载元数据白名单分开，APT 作业只接受手动触发。
 - [初始化脚本](apt-client/bootstrap.sh)只管理指定系统和渠道的 APT 源及独立公钥环。公钥环经独立批准后作为单独的 GitHub Release 资产交付，脚本指向经审核的完整提交号。通过可信交付记录独立提供脚本、公钥环 SHA-256 和签名指纹。客户先核对文件再以 root 运行脚本，禁止从网络直接管道执行。此代码 PR 无公钥、无客户安装入口。
 - 首次上线后才设置 `APT_EXPIRY_CHECK=enabled`。只读作业每日检查已存在请求的官方 HTTPS 入口是否与批准的摘要一致。距到期不足 72 小时、内容未知或无法读取时任务失败，维护人需查阅 Actions 告警并独立审批续签。首次申请尚未发布时该入口可能报缺失。检查不会自动签名或修改对象。
+
+## 首次接入和只读核查
+
+绑定 [GitHub OIDC](https://docs.github.com/en/actions/reference/security/oidc) 与 [火山引擎 STS](https://docs.volcengine.com/docs/IAM/AssumeRoleWithOIDC?lang=zh)。角色信任策略用等值条件核对颁发者 `https://token.actions.githubusercontent.com`、受众 `xiaorgeek-robot-apt` 和主体 `repo:XiaoRGEEK/DownloadCenterTemplate:environment:apt-publishing`。此主体依赖仓库当前的默认格式。变更组织、仓库、主体模板、环境名或不可变 ID 设置时先复核，禁止通配整个组织。只有该环境的受控作业可以申请令牌。限制角色读写到两个渠道下的 Debian 和 Ubuntu 软件源目录，不授予删除、跨桶写入或授权管理权限。
+
+在已审核的 master 手动触发 `Publish one reviewed APT snapshot`，输入 `preflight`，独立批准后申请 15 分钟的只读会话。只检查 `apt/testing/ubuntu/dists/resolute/InRelease` 的对象状态。首次部署时入口可为空。403、传输失败和凭据不匹配必须报错。此操作不读取草稿、不签发软件包、不上传，也不证明实际写入成功。
+
+实际发布申请最长一小时的会话。内联策略限定在已核验请求的渠道和系统目录。晋级时额外允许读取同系统 testing 目录，以复核待晋级版本。临时配置仅保存在一次性 Runner 的受限目录，步骤退出即清理。
 
 ## 获批后的发布顺序
 

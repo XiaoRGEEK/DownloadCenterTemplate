@@ -324,13 +324,34 @@ class ApprovalTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", text)
         for trigger in ("push:", "workflow_run:", "pull_request:", "schedule:"):
             self.assertNotIn(trigger, text)
-        self.assertIn("environment: release-publishing", text)
+        self.assertEqual(text.count("environment: apt-publishing"), 2)
+        self.assertNotIn("vars.APT_TOS_ROLE_TRN", text)
+        self.assertNotIn("secrets.", text.replace("secrets.APT_TOS_ROLE_TRN", ""))
+        self.assertNotIn("release-publishing", text)
+        normal, check = text.split("  apt-preflight:\n")
+        self.assertIn("inputs.request_sha256 != 'preflight'", normal)
+        self.assertIn("inputs.request_sha256 == 'preflight'", check)
+        self.assertNotIn("apt_release publish", check)
+        self.assertNotIn("contents: write", check)
+        self.assertNotIn("id-token: write", normal.split("  apt-publish:\n")[0])
+        for part in (normal, check):
+            self.assertEqual(part.count("id-token: write"), 1)
+            self.assertEqual(
+                part.count("APT_TOS_ROLE_TRN: ${{ secrets.APT_TOS_ROLE_TRN }}"), 1
+            )
+            self.assertIn("refs/heads/master", part)
+            self.assertLess(part.index("sha256sum -c"), part.index("scripts.apt_oidc"))
+            self.assertIn("trap 'rm -f --", part)
+        self.assertLess(
+            check.index("scripts.apt_oidc"),
+            check.index("scripts.apt_transport preflight"),
+        )
         self.assertIn("group: tos-apt-production", text)
         self.assertIn("github.ref == 'refs/heads/master'", text)
         self.assertNotIn("secrets.TOS_ACCESS_KEY_ID", text)
         self.assertNotIn("secrets.TOS_SECRET_ACCESS_KEY", text)
         self.assertLess(
-            text.index("apt_release verify"), text.index("secrets.APT_TOS_ACCESS")
+            text.index("apt_release verify"), text.index("scripts.apt_oidc")
         )
         self.assertLess(
             text.index("apt_release verify"), text.index("apt_release publish")
