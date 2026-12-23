@@ -1,0 +1,116 @@
+{
+  "acceptance": {
+    "inrelease": "4d5baca595ce2fff92e9436423c50f8d02ae7cb909b6b0dd12cce4699f1ec4cc",
+    "installed": [
+      "2e2a5e191cbc1fbe24e23d9869b68243100001df5a354ce00d8ad07085df1e20",
+      "d2895452ec421a77ec3cd308dac6d688fb0f093a0253aeeffdcb454493ec091a"
+    ],
+    "key": "9a403673c65c214c7d0e12e06c43b3ec9e5c0b8c3ccd6c140adf19af3524e53f",
+    "report": "d5d4b32319d98c2d365b03eb2b38309d6b9b6b0319b1436b0ccd7d49ad421a1c",
+    "target": "debian/bullseye/arm64"
+  },
+  "asset_sha256": "bc1b34dc83605cbe3e588b0ae24954aab49fe414e2b1e84711fef3921ed84aba",
+  "asset_size": 30720,
+  "delivery": {
+    "action": "promote",
+    "base_inrelease": "empty",
+    "channel": "stable",
+    "format": "xr-apt-delivery-v1",
+    "head": "d85bdfa97b80506f2c641185487b013825c07f1487847215d0720db5e0b074e8",
+    "key_sha256": "f419e937be5b18b42b57aed31f275b6c41c09f7f74ee9ea7498ee6be2ba5ad31",
+    "objects": [
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/debian/pool/2e2a5e191cbc1fbe24e23d9869b68243100001df5a354ce00d8ad07085df1e20.deb",
+        "path": "pool/2e2a5e191cbc1fbe24e23d9869b68243100001df5a354ce00d8ad07085df1e20.deb",
+        "sha256": "2e2a5e191cbc1fbe24e23d9869b68243100001df5a354ce00d8ad07085df1e20",
+        "size": 812
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/debian/pool/d2895452ec421a77ec3cd308dac6d688fb0f093a0253aeeffdcb454493ec091a.deb",
+        "path": "pool/d2895452ec421a77ec3cd308dac6d688fb0f093a0253aeeffdcb454493ec091a.deb",
+        "sha256": "d2895452ec421a77ec3cd308dac6d688fb0f093a0253aeeffdcb454493ec091a",
+        "size": 804
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/debian/dists/bullseye/main/binary-arm64/by-hash/SHA256/408ec2d905b2c2fceb02756f858fbb2ae0d8639d0476c9eaae4293b2d3b41085",
+        "path": "dists/bullseye/main/binary-arm64/by-hash/SHA256/408ec2d905b2c2fceb02756f858fbb2ae0d8639d0476c9eaae4293b2d3b41085",
+        "sha256": "408ec2d905b2c2fceb02756f858fbb2ae0d8639d0476c9eaae4293b2d3b41085",
+        "size": 1193
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/debian/dists/bullseye/main/binary-arm64/by-hash/SHA256/a04cbebe7cbfde5e99915deb0f524ed89fdb29c89cc7b269a6a20ee69c3d0f74",
+        "path": "dists/bullseye/main/binary-arm64/by-hash/SHA256/a04cbebe7cbfde5e99915deb0f524ed89fdb29c89cc7b269a6a20ee69c3d0f74",
+        "sha256": "a04cbebe7cbfde5e99915deb0f524ed89fdb29c89cc7b269a6a20ee69c3d0f74",
+        "size": 602
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/debian/dists/bullseye/main/binary-arm64/by-hash/SHA512/01df3d640cf409bdb8dc8914f603f1fe92cf0a4d3f5cee89a0f15b3db16800ae214ebe2aff9c86006b3983eecff4f861aa96a5008fd365a67d73d8c5da678ee0",
+        "path": "dists/bullseye/main/binary-arm64/by-hash/SHA512/01df3d640cf409bdb8dc8914f603f1fe92cf0a4d3f5cee89a0f15b3db16800ae214ebe2aff9c86006b3983eecff4f861aa96a5008fd365a67d73d8c5da678ee0",
+        "sha256": "a04cbebe7cbfde5e99915deb0f524ed89fdb29c89cc7b269a6a20ee69c3d0f74",
+        "size": 602
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/debian/dists/bullseye/main/binary-arm64/by-hash/SHA512/326583b0c02f8b04615e5863304eddf41f2e301733c5be9082e3af33f9f3a231a43ff6689f0d6b70979518f63c3434457adf470efa5b0533eaa2b08efd2d5d86",
+        "path": "dists/bullseye/main/binary-arm64/by-hash/SHA512/326583b0c02f8b04615e5863304eddf41f2e301733c5be9082e3af33f9f3a231a43ff6689f0d6b70979518f63c3434457adf470efa5b0533eaa2b08efd2d5d86",
+        "sha256": "408ec2d905b2c2fceb02756f858fbb2ae0d8639d0476c9eaae4293b2d3b41085",
+        "size": 1193
+      },
+      {
+        "cache_control": "no-cache,max-age=0,must-revalidate",
+        "key": "apt/stable/debian/dists/bullseye/main/binary-arm64/Packages",
+        "path": "dists/bullseye/main/binary-arm64/Packages",
+        "sha256": "408ec2d905b2c2fceb02756f858fbb2ae0d8639d0476c9eaae4293b2d3b41085",
+        "size": 1193
+      },
+      {
+        "cache_control": "no-cache,max-age=0,must-revalidate",
+        "key": "apt/stable/debian/dists/bullseye/main/binary-arm64/Packages.gz",
+        "path": "dists/bullseye/main/binary-arm64/Packages.gz",
+        "sha256": "a04cbebe7cbfde5e99915deb0f524ed89fdb29c89cc7b269a6a20ee69c3d0f74",
+        "size": 602
+      },
+      {
+        "cache_control": "no-cache,max-age=0,must-revalidate",
+        "key": "apt/stable/debian/dists/bullseye/Release.gpg",
+        "path": "dists/bullseye/Release.gpg",
+        "sha256": "2cb6bbb3255be6a12bc13a5e01f7850af9a9e0c023f3d874225fb3d5cbb71aac",
+        "size": 228
+      },
+      {
+        "cache_control": "no-cache,max-age=0,must-revalidate",
+        "key": "apt/stable/debian/dists/bullseye/Release",
+        "path": "dists/bullseye/Release",
+        "sha256": "423fdf9a30a4842e9584ae8a89f83f8b536a484bd4f7607eac337fb7f1b1e059",
+        "size": 779
+      },
+      {
+        "cache_control": "no-cache,max-age=0,must-revalidate",
+        "key": "apt/stable/debian/dists/bullseye/InRelease",
+        "path": "dists/bullseye/InRelease",
+        "sha256": "e4744c842ebc33004957f00a8fa427e921190d9288d6a198f22b0f13b23105b0",
+        "size": 1056
+      }
+    ],
+    "signing_fingerprint": "B7E5755670FB8C8C5A1B0B7EA6D3052ECFC59C17",
+    "target": "debian/bullseye/arm64"
+  },
+  "format": "xr-apt-request-v1",
+  "groups": {
+    "candidates": {
+      "529f5697fd0c918d0859b554957b9d5f9af4d8f631783e569c811eb885998cef": [
+        "2e2a5e191cbc1fbe24e23d9869b68243100001df5a354ce00d8ad07085df1e20",
+        "d2895452ec421a77ec3cd308dac6d688fb0f093a0253aeeffdcb454493ec091a"
+      ]
+    },
+    "selected": "529f5697fd0c918d0859b554957b9d5f9af4d8f631783e569c811eb885998cef"
+  },
+  "previous": null,
+  "resume_first": null,
+  "tested": "ef1f037694874a81384e5545f5270178e13287a430b289b210e6392fc6efc12a"
+}

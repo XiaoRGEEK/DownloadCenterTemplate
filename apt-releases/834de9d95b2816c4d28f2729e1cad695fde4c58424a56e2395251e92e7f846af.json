@@ -1,0 +1,134 @@
+{
+  "acceptance": {
+    "inrelease": "e46535f753ad73940da7a36c2e1d04f9f13481c84591d5aba0c9237e96ecde44",
+    "installed": [
+      "1f9f5306063ac7a67caa550ad3fe732ebd04c52e1c54fe47b37996011d025279",
+      "378088e7f45339e0d6c61be5a7a896e9abbf541e5010c2882100c5459102a7c7"
+    ],
+    "key": "9a403673c65c214c7d0e12e06c43b3ec9e5c0b8c3ccd6c140adf19af3524e53f",
+    "report": "1c3306ddb7999fd07a362025aa4da4062a7e2967c0679456fa7f6b2a03a4b4bd",
+    "target": "ubuntu/resolute/arm64/lyrical"
+  },
+  "asset_sha256": "5a32aacc7d35379a2d9d8fe1744eb11d343b5a900eb2f8e9193d4e3577687782",
+  "asset_size": 40960,
+  "delivery": {
+    "action": "promote",
+    "base_inrelease": "536a382170b1ec2a83abf7ea97234f6d52c75371b230f47661ae5cd5e4c6a4b8",
+    "channel": "stable",
+    "format": "xr-apt-delivery-v1",
+    "head": "90c4c3abc5427b5b573528bf953dc779b14a5a6a75ff9eaa0cdb62a1e77b21d3",
+    "key_sha256": "f419e937be5b18b42b57aed31f275b6c41c09f7f74ee9ea7498ee6be2ba5ad31",
+    "objects": [
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/ubuntu/pool/1f9f5306063ac7a67caa550ad3fe732ebd04c52e1c54fe47b37996011d025279.deb",
+        "path": "pool/1f9f5306063ac7a67caa550ad3fe732ebd04c52e1c54fe47b37996011d025279.deb",
+        "sha256": "1f9f5306063ac7a67caa550ad3fe732ebd04c52e1c54fe47b37996011d025279",
+        "size": 812
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/ubuntu/pool/378088e7f45339e0d6c61be5a7a896e9abbf541e5010c2882100c5459102a7c7.deb",
+        "path": "pool/378088e7f45339e0d6c61be5a7a896e9abbf541e5010c2882100c5459102a7c7.deb",
+        "sha256": "378088e7f45339e0d6c61be5a7a896e9abbf541e5010c2882100c5459102a7c7",
+        "size": 804
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/ubuntu/pool/3c460c24d1577431e6301cc2e6f82e24ef63dbd7ac4124df54f0a39c3712d16a.deb",
+        "path": "pool/3c460c24d1577431e6301cc2e6f82e24ef63dbd7ac4124df54f0a39c3712d16a.deb",
+        "sha256": "3c460c24d1577431e6301cc2e6f82e24ef63dbd7ac4124df54f0a39c3712d16a",
+        "size": 812
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/ubuntu/pool/83e867ae9769b894622f600b84f65f614b76a268e6bc0462032b678f0b5bbe43.deb",
+        "path": "pool/83e867ae9769b894622f600b84f65f614b76a268e6bc0462032b678f0b5bbe43.deb",
+        "sha256": "83e867ae9769b894622f600b84f65f614b76a268e6bc0462032b678f0b5bbe43",
+        "size": 804
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/ubuntu/dists/resolute/main/binary-arm64/by-hash/SHA256/fd68a4ff625daaf85ec9f63f603f51d1ef8d9dc262f6db2274a32c395eed1a27",
+        "path": "dists/resolute/main/binary-arm64/by-hash/SHA256/fd68a4ff625daaf85ec9f63f603f51d1ef8d9dc262f6db2274a32c395eed1a27",
+        "sha256": "fd68a4ff625daaf85ec9f63f603f51d1ef8d9dc262f6db2274a32c395eed1a27",
+        "size": 2386
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/ubuntu/dists/resolute/main/binary-arm64/by-hash/SHA256/fe5f3982b8f89b93f58720389c2a39b4d2135f7db5da72b208d2d06a26726791",
+        "path": "dists/resolute/main/binary-arm64/by-hash/SHA256/fe5f3982b8f89b93f58720389c2a39b4d2135f7db5da72b208d2d06a26726791",
+        "sha256": "fe5f3982b8f89b93f58720389c2a39b4d2135f7db5da72b208d2d06a26726791",
+        "size": 965
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/ubuntu/dists/resolute/main/binary-arm64/by-hash/SHA512/4212c4be81203c601d75798108908741bb5ed22841d8c6465cfd5138cb2c0968fb4ed4b0d141363c63bcf1975c17ba07aeb1f69a4514cc9a4f64797d4312e14d",
+        "path": "dists/resolute/main/binary-arm64/by-hash/SHA512/4212c4be81203c601d75798108908741bb5ed22841d8c6465cfd5138cb2c0968fb4ed4b0d141363c63bcf1975c17ba07aeb1f69a4514cc9a4f64797d4312e14d",
+        "sha256": "fd68a4ff625daaf85ec9f63f603f51d1ef8d9dc262f6db2274a32c395eed1a27",
+        "size": 2386
+      },
+      {
+        "cache_control": "public,max-age=31536000,immutable",
+        "key": "apt/stable/ubuntu/dists/resolute/main/binary-arm64/by-hash/SHA512/42ae30dc50f15e8bff851af37de3a6258e290ae09e5687e8e52d164c13286199c5e8f23e91c139bf7988d5f97284fb470225692d0b9eb8cfe603cc7e288c750f",
+        "path": "dists/resolute/main/binary-arm64/by-hash/SHA512/42ae30dc50f15e8bff851af37de3a6258e290ae09e5687e8e52d164c13286199c5e8f23e91c139bf7988d5f97284fb470225692d0b9eb8cfe603cc7e288c750f",
+        "sha256": "fe5f3982b8f89b93f58720389c2a39b4d2135f7db5da72b208d2d06a26726791",
+        "size": 965
+      },
+      {
+        "cache_control": "no-cache,max-age=0,must-revalidate",
+        "key": "apt/stable/ubuntu/dists/resolute/main/binary-arm64/Packages",
+        "path": "dists/resolute/main/binary-arm64/Packages",
+        "sha256": "fd68a4ff625daaf85ec9f63f603f51d1ef8d9dc262f6db2274a32c395eed1a27",
+        "size": 2386
+      },
+      {
+        "cache_control": "no-cache,max-age=0,must-revalidate",
+        "key": "apt/stable/ubuntu/dists/resolute/main/binary-arm64/Packages.gz",
+        "path": "dists/resolute/main/binary-arm64/Packages.gz",
+        "sha256": "fe5f3982b8f89b93f58720389c2a39b4d2135f7db5da72b208d2d06a26726791",
+        "size": 965
+      },
+      {
+        "cache_control": "no-cache,max-age=0,must-revalidate",
+        "key": "apt/stable/ubuntu/dists/resolute/Release.gpg",
+        "path": "dists/resolute/Release.gpg",
+        "sha256": "b61f78e0264b749408a21831d1eae3a5aaca98016eb8dcb25e79f6365d7e61e3",
+        "size": 228
+      },
+      {
+        "cache_control": "no-cache,max-age=0,must-revalidate",
+        "key": "apt/stable/ubuntu/dists/resolute/Release",
+        "path": "dists/resolute/Release",
+        "sha256": "973d34a624f328c779e22ee1aef639c9ac6a99bbe56a5a8524872dfc74952bd0",
+        "size": 779
+      },
+      {
+        "cache_control": "no-cache,max-age=0,must-revalidate",
+        "key": "apt/stable/ubuntu/dists/resolute/InRelease",
+        "path": "dists/resolute/InRelease",
+        "sha256": "9b5c00814e7f84d3910571626009553e2c4e67557a3b1c9c8bfdca5bd229663c",
+        "size": 1056
+      }
+    ],
+    "signing_fingerprint": "B7E5755670FB8C8C5A1B0B7EA6D3052ECFC59C17",
+    "target": "ubuntu/resolute/arm64/lyrical"
+  },
+  "format": "xr-apt-request-v1",
+  "groups": {
+    "candidates": {
+      "9ca87cdf33d6c9013e1cf1b8a68dcb6416b5f40ccbd22af11c610d9765bb8b39": [
+        "1f9f5306063ac7a67caa550ad3fe732ebd04c52e1c54fe47b37996011d025279",
+        "378088e7f45339e0d6c61be5a7a896e9abbf541e5010c2882100c5459102a7c7"
+      ],
+      "f796407ee0cdb1ef48822887603e5d94dc48c3f63e89a3fd144ba1b03869877b": [
+        "3c460c24d1577431e6301cc2e6f82e24ef63dbd7ac4124df54f0a39c3712d16a",
+        "83e867ae9769b894622f600b84f65f614b76a268e6bc0462032b678f0b5bbe43"
+      ]
+    },
+    "selected": "9ca87cdf33d6c9013e1cf1b8a68dcb6416b5f40ccbd22af11c610d9765bb8b39"
+  },
+  "previous": "857ac0d9e600742392917c227da4bb8d1ebee57ee76923eaca8db4a4c41878ed",
+  "resume_first": null,
+  "tested": "4931d5e2532f61e0df9943c39821ce623a9a04798042f028d5c07c72775f68c9"
+}
