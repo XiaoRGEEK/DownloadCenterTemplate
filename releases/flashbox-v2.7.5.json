@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "tag": "flashbox-v2.7.5",
+  "title": "FlashBox 2.7.5",
+  "target_commitish": "master",
+  "assets": [
+    {
+      "name": "FlashBox-Setup-2.7.5.exe",
+      "tos_key": "software/pc/FlashBox-Setup-2.7.5.exe",
+      "size": 88697517,
+      "sha256": "502ff69c0ecbefc12667fa93cd75538da32e2dfc94e170a6c899e6f5ef1a859a"
+    }
+  ]
+}

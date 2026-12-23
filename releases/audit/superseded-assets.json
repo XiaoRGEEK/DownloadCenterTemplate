@@ -118,5 +118,10 @@
     "tos_key": "software/android/XR-Controller_V1.4.143.250603.91316e0_armeabi-v7a-release.apk",
     "replacement_tos_key": "software/android/XR-Controller_V1.4.186.261125.dd69749_release.apk",
     "reason": "Superseded Android ARM download; the listed rollback still supports armeabi-v7a."
+  },
+  {
+    "tos_key": "software/pc/FlashBox-Setup-2.7.2.exe",
+    "replacement_tos_key": "software/pc/FlashBox-Setup-2.7.3.exe",
+    "reason": "Removed from download-center listings under the current-plus-one-rollback policy; FlashBox 2.7.3 is the rollback download."
   }
 ]
