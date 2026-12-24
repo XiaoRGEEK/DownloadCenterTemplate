@@ -40,6 +40,8 @@ def inspect(raw, approved):
     app.require(hashlib.sha256(release).hexdigest() == item, "Release text mismatch")
     fields = apt_verify._fields(release)
     app.issued(fields, minimum=timedelta(days=3))
+    if "valid-until" not in fields:
+        return None
     return parsedate_to_datetime(fields["valid-until"]).isoformat()
 
 
@@ -52,7 +54,8 @@ def monitor(directory):
     failed = False
     for key, approved in sorted(entries.items()):
         try:
-            print(key, "expires", inspect(fetch(key), approved))
+            expiry = inspect(fetch(key), approved)
+            print(key, f"expires {expiry}" if expiry else "no index expiry")
         except (OSError, ValueError, http.client.HTTPException):
             failed = True
             print(

@@ -7,6 +7,8 @@ import shutil
 import tarfile
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -37,7 +39,14 @@ class ApprovalTests(unittest.TestCase):
         self.backend = Fake()
 
     def sample(
-        self, version="one", action="testing", previous=None, tested=None, change=None
+        self,
+        version="one",
+        action="testing",
+        previous=None,
+        tested=None,
+        change=None,
+        *,
+        dates=None,
     ):
         folder = self.work / (version + action)
         channel = "testing" if action in ("testing", "renew-testing") else "stable"
@@ -46,7 +55,9 @@ class ApprovalTests(unittest.TestCase):
             if previous
             else "empty"
         )
-        doc = fixture(folder / "root", version.encode(), base, channel=channel)
+        doc = fixture(
+            folder / "root", version.encode(), base, channel=channel, dates=dates
+        )
         key = channel.encode()
         (folder / "public.gpg").write_bytes(key)
         doc.update(
@@ -60,9 +71,7 @@ class ApprovalTests(unittest.TestCase):
         (folder / "delivery.json").write_text(json.dumps(doc))
         out = self.work / ("out-" + folder.name)
         groups = {
-            "selected": sha(key + version.encode())
-            if action.startswith("renew")
-            else sha(version.encode()),
+            "selected": None if action.startswith("renew") else sha(version.encode()),
             "candidates": {sha(version.encode()): [doc["objects"][0]["sha256"]]},
         }
         receipt = None
@@ -228,6 +237,53 @@ class ApprovalTests(unittest.TestCase):
             self.assertRaises(ValueError, app.unpack, req, asset, stage)
         self.assertFalse((self.work / "escape").exists())
 
+    def test_renew_to_long_term_preserves_pool_and_can_promote(self):
+        first, asset = self.sample()
+        app.process(self.requests, first, asset, self.backend, first)
+        self.backend.sent.clear()
+        dates = "Date: Fri, 01 Jan 2021 00:00:00 UTC\n"
+        renewal, signed = self.sample(
+            action="renew-testing", previous=first, dates=dates
+        )
+        app.process(self.requests, renewal, signed, self.backend, renewal)
+        self.assertTrue(self.backend.sent[-1].endswith("/InRelease"))
+        self.assertFalse(any("/pool/" in key for key in self.backend.sent))
+        promote, stable = self.sample(action="promote", tested=renewal, dates=dates)
+        app.process(self.requests, promote, stable, self.backend, promote)
+        with (
+            patch.object(apt_expiry, "fetch", side_effect=self.backend.fetch),
+            patch("builtins.print") as log,
+        ):
+            self.assertEqual(apt_expiry.monitor(self.requests), 0)
+            self.assertEqual(
+                [c.args[1] for c in log.call_args_list], ["no index expiry"] * 2
+            )
+            self.backend.data[self.backend.sent[-1]] += b"changed"
+            self.assertEqual(apt_expiry.monitor(self.requests), 1)
+
+    def test_invalid_or_non_increasing_dates_never_mean_long_term(self):
+        date = "Wed, 01 Jan 2020 00:00:00 UTC"
+        for fields in (
+            {},
+            {"date": ""},
+            {"date": date[:-4]},
+            {"date": date + " trailing"},
+            {"date": date, "valid-until": ""},
+            {"date": date, "valid-until": date},
+            {"date": date, "valid-until": date + "\nextra"},
+        ):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                app.issued(fields, allow_expired=True)
+
+    def test_explicit_expiry_still_enforces_reserves(self):
+        now = datetime.now(timezone.utc)
+        fields = {"date": format_datetime(now - timedelta(days=1))}
+        for reserve in (timedelta(hours=1), timedelta(days=3)):
+            fields["valid-until"] = format_datetime(now + reserve)
+            app.issued(fields)
+            with self.assertRaises(ValueError):
+                app.issued(fields, minimum=reserve)
+
     def test_pending_approval_does_not_extend_validity(self):
         expired = {
             "date": "Wed, 01 Jan 2020 00:00:00 UTC",
@@ -278,7 +334,7 @@ class ApprovalTests(unittest.TestCase):
             obj = path / "root" / row["path"]
             raw = (
                 obj.read_bytes()
-                .replace(b"2040", b"2041")
+                .replace(b"Sun, 01 Jan 2040", b"Tue, 01 Jan 2041")
                 .replace(b"example ", b"example2 ")
             )
             obj.write_bytes(raw)

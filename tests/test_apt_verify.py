@@ -99,8 +99,9 @@ class ReceiverTests(unittest.TestCase):
             "Origin: XiaoRGEEK\nSuite: testing\nCodename: bullseye\n"
             "Architectures: arm64\nComponents: main\nAcquire-By-Hash: yes\n"
             f"Date: {format_datetime(now + timedelta(days=start))}\n"
-            f"Valid-Until: {format_datetime(now + timedelta(days=end))}\n"
         )
+        if end is not None:
+            release += f"Valid-Until: {format_datetime(now + timedelta(days=end))}\n"
         for algo in ("SHA256", "SHA512"):
             copies = self.index / "by-hash" / algo
             copies.mkdir(parents=True)
@@ -232,10 +233,23 @@ class ReceiverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "plaintext"):
             self.check()
 
+    def test_no_index_expiry_still_requires_both_signatures(self):
+        self.render(start=-730, end=None)
+        self.check()
+        self.assertEqual(self.process.call_count, 3)
+        self.status += b"[GNUPG:] EXPKEYSIG test\n"
+        with self.assertRaisesRegex(ValueError, "signature"):
+            self.check()
+
     def test_release_time_scope_and_indexes(self):
         for options in (
             {"start": 1},
+            {"start": 1, "end": None},
             {"start": -2, "end": -1},
+            {"end": None, "extra_release": b"Valid-Until:\n"},
+            {"end": None, "extra_release": b"Valid-Until: invalid\n"},
+            {"extra_release": b"valid-UNTIL: Sun, 01 Jan 2040 00:00:00 UTC\n"},
+            {"extra_release": b"dAtE: Wed, 01 Jan 2020 00:00:00 UTC\n"},
             {"extra_release": b"sUite: testing\n"},
             {"bad_hash": True},
             {"compress": lambda _: gzip.compress(b"other")},
