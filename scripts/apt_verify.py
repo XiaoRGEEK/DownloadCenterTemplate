@@ -12,8 +12,8 @@ import re
 import subprocess
 import tempfile
 import zlib
-from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime, parsedate_to_datetime
 from pathlib import Path
 
 TARGETS = (
@@ -265,6 +265,33 @@ def _fields(raw):
     return result
 
 
+def _timestamp(value):
+    # The email parser alone accepts trailing junk and folded field values.
+    stamp = parsedate_to_datetime(value)
+    canonical = re.sub(r" (UTC|GMT)$", " +0000", value)
+    require(
+        stamp.tzinfo is not None and format_datetime(stamp) == canonical,
+        "Invalid Release dates",
+    )
+    return stamp
+
+
+def issued(fields, allow_expired=False, minimum=timedelta()):
+    """Check Date on every snapshot. Only an absent Valid-Until means no expiry."""
+    try:
+        start = _timestamp(fields["date"])
+        end = _timestamp(fields["valid-until"]) if "valid-until" in fields else None
+    except (ValueError, TypeError, KeyError, OverflowError) as exc:
+        raise ValueError("Invalid Release dates") from exc
+    now = datetime.now(timezone.utc)
+    require(
+        start <= now
+        and (end is None or (start < end and (allow_expired or now + minimum < end))),
+        "Release expired or not yet valid",
+    )
+    return start
+
+
 def _indexes(dist, channel, arch):
     release = _fields((dist / "Release").read_bytes())
     expected = {
@@ -279,14 +306,7 @@ def _indexes(dist, channel, arch):
         all(release.get(k) == v for k, v in expected.items()),
         "Wrong Release target or channel",
     )
-    try:
-        start, end = (
-            parsedate_to_datetime(release[k]) for k in ("date", "valid-until")
-        )
-        active = start <= datetime.now(timezone.utc) < end
-    except (ValueError, TypeError, OverflowError, KeyError) as exc:
-        raise ValueError("Invalid Release dates") from exc
-    require(active, "Release expired or not yet valid")
+    issued(release)
     index = dist / f"main/binary-{arch}"
     files = {name: (index / name).read_bytes() for name in ("Packages", "Packages.gz")}
     for algo in ("SHA256", "SHA512"):

@@ -30,7 +30,7 @@ def sha(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def fixture(root, version, base="empty", channel="testing"):
+def fixture(root, version, base="empty", channel="testing", dates=None):
     """Only exercise the transport after the separate signature-verification step."""
     dist = "dists/noble/"
     index = dist + "main/binary-arm64/"
@@ -65,9 +65,11 @@ def fixture(root, version, base="empty", channel="testing"):
             add(f"{index}by-hash/{algo}/{checksum}", raw)
     add(index + "Packages", plain, REVALIDATE)
     add(index + "Packages.gz", zipped, REVALIDATE)
+    if dates is None:
+        dates = "Date: Wed, 01 Jan 2020 00:00:00 UTC\nValid-Until: Sun, 01 Jan 2040 00:00:00 UTC\n"
     release = (
         f"Origin: XiaoRGEEK\nSuite: {channel}\nCodename: noble\n"
-        "Date: Wed, 01 Jan 2020 00:00:00 UTC\nValid-Until: Sun, 01 Jan 2040 00:00:00 UTC\n"
+        f"{dates}"
         "Components: main\nArchitectures: arm64\nAcquire-By-Hash: yes\nSHA256:\n"
         f" {sha(plain)} {len(plain)} main/binary-arm64/Packages\n"
         f" {sha(zipped)} {len(zipped)} main/binary-arm64/Packages.gz\n"

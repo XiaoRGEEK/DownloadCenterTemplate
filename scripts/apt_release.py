@@ -8,11 +8,11 @@ import re
 import shutil
 import tarfile
 import tempfile
-from datetime import datetime, timedelta, timezone
-from email.utils import parsedate_to_datetime
+from datetime import timedelta
 from pathlib import Path
 
 from . import apt_candidates, apt_transport, apt_verify
+from .apt_verify import issued
 
 REQUESTS = Path("apt-releases")
 FORMAT = "xr-apt-request-v1"
@@ -323,21 +323,6 @@ def unpack(req, asset, stage):
 def pins(channel):
     prefix = "APT_" + channel.upper()
     return os.environ.get(prefix + "_KEY_SHA256"), os.environ.get(prefix + "_SIGNER")
-
-
-def issued(fields, allow_expired=False, minimum=timedelta()):
-    try:
-        start, end = (
-            parsedate_to_datetime(fields[key]) for key in ("date", "valid-until")
-        )
-        now = datetime.now(timezone.utc)
-        require(
-            start <= now and start < end and (allow_expired or now + minimum < end),
-            "Release expired or not yet valid",
-        )
-        return start
-    except (TypeError, KeyError, OverflowError) as exc:
-        raise ValueError("Invalid Release dates") from exc
 
 
 def process(directory, identity, asset, backend=None, verified=None):
