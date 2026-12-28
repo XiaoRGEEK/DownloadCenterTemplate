@@ -200,8 +200,98 @@ def validate_xr_zero_imu_f030_catalogs() -> None:
                 )
 
 
+# Public Ed25519 verifier bundled with XiaoRGEEK RL. The signed channel
+# distinguishes a public release from an internal test using the same signer.
+RL_PUBLISHER = "MCowBQYDK2VwAyEAm9wT56tL0M+nziwpOsA04A+pJZxjrbnoyBD4yb22O/k="
+RL_FEED = "ota/xr-rl/latest.json"
+
+
+def rl_public_objects() -> set[str]:
+    path = ROOT / RL_FEED
+    if not path.exists():
+        if any((ROOT / "releases").glob("xr-rl-*.json")):
+            fail("an RL release requires its signed public feed")
+        return set()
+    if path.is_symlink() or path.stat().st_size > 16 * 1024:
+        fail("invalid RL feed file")
+
+    def unique(pairs: list) -> dict:
+        if len(dict(pairs)) != len(pairs):
+            fail("duplicate RL feed field")
+        return dict(pairs)
+
+    envelope = json.loads(path.read_text("utf-8"), object_pairs_hook=unique)
+    if not isinstance(envelope, dict) or set(envelope) != {"signature", "release"}:
+        fail("invalid RL envelope")
+    release = envelope["release"]
+    if not isinstance(release, dict) or set(release) != {
+        "schema", "channel", "appId", "version", "artifacts"
+    }:
+        fail("invalid RL release")
+    version = release["version"]
+    if (
+        type(release["schema"]) is not int or release["schema"] != 2
+        or release["channel"] != "public"
+        or release["appId"] != "com.xiaorgeek.xr-rl-platform"
+        or not isinstance(version, str)
+        or not re.fullmatch(r"(?:0|[1-9][0-9]{0,7})(?:\.(?:0|[1-9][0-9]{0,7})){2}", version)
+    ):
+        fail("invalid RL public channel, version or app ID")
+    targets = {"win-x64": "exe", "mac-arm64": "zip", "win-x64-portable": "zip"}
+    if not isinstance(release["artifacts"], dict) or set(release["artifacts"]) != set(targets):
+        fail("the RL public feed requires all three packages")
+    canonical = {key: release[key] for key in ("schema", "channel", "appId", "version")}
+    canonical["artifacts"] = {}
+    expected = {}
+    for target, extension in targets.items():
+        name = f"XiaoRGEEK-RL-{version}-{target}.{extension}"
+        item = release["artifacts"][target]
+        if (
+            not isinstance(item, dict) or set(item) != {"name", "bytes", "sha256"}
+            or item["name"] != name or type(item["bytes"]) is not int
+            or not 0 < item["bytes"] < MAX_RELEASE_ASSET_SIZE
+            or not isinstance(item["sha256"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])
+        ):
+            fail(f"invalid RL package: {target}")
+        canonical["artifacts"][target] = {key: item[key] for key in ("name", "bytes", "sha256")}
+        expected[name] = {"name": name, "tos_key": f"ota/xr-rl/{name}",
+                          "size": item["bytes"], "sha256": item["sha256"]}
+
+    signature = envelope["signature"]
+    if not isinstance(signature, str) or not re.fullmatch(r"[A-Za-z0-9+/]{86}==", signature):
+        fail("invalid RL signature encoding")
+    # Use the same built-in Ed25519 implementation as the desktop.
+    verified = subprocess.run(
+        ["node", "-e", """
+          const crypto = require('node:crypto')
+          const key = crypto.createPublicKey({key: Buffer.from(process.argv[1], 'base64'), format: 'der', type: 'spki'})
+          const sig = Buffer.from(process.argv[2], 'base64')
+          if (sig.toString('base64') !== process.argv[2] ||
+              !crypto.verify(null, require('node:fs').readFileSync(0), key, sig)) process.exit(1)
+        """, RL_PUBLISHER, signature],
+        input=json.dumps(canonical, separators=(",", ":")).encode(), capture_output=True,
+    )
+    if verified.returncode:
+        fail("invalid RL public signature")
+
+    tag = f"xr-rl-{version}"
+    manifest = ROOT / "releases" / f"{tag}.json"
+    if not manifest.is_file():
+        fail("missing RL immutable release manifest")
+    data = json.loads(manifest.read_text("utf-8"), object_pairs_hook=unique)
+    assets = data.get("assets") if isinstance(data, dict) else None
+    if (not isinstance(assets, list) or data.get("tag") != tag or len(assets) != len(expected)
+            or any(not isinstance(row, dict) or not isinstance(row.get("name"), str)
+                   or expected.get(row["name"]) != row for row in assets)
+            or {row["name"] for row in assets} != set(expected)):
+        fail("RL signed packages and Release assets differ")
+    return {row["tos_key"] for row in expected.values()}
+
+
 def referenced_objects() -> tuple[set[str], list[dict]]:
     objects, data = data_objects()
+    objects |= rl_public_objects()
     objects |= yaml_urls(ROOT / "update/software.yaml")
     objects |= yaml_urls(ROOT / "firmware/mxbit/version.yaml", "firmware/mxbit/")
     objects |= yaml_urls(ROOT / "firmware/xr-base/version.yaml", "firmware/xr-base/")

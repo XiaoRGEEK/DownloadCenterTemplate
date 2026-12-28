@@ -59,6 +59,11 @@ python3 scripts/prepare_release.py \
 
 ### 3. 更新下载中心元数据
 
+**XiaoRGEEK RL 桌面软件**沿用 Draft 和受保护的合并流程。仅将获准公开的三份包加入同一批次，标签为 `xr-rl-<版本>`。Windows 安装版、Mac 标准版和 Windows 绿色版的文件名依次为 `XiaoRGEEK-RL-<版本>-win-x64.exe`、`XiaoRGEEK-RL-<版本>-mac-arm64.zip` 和 `XiaoRGEEK-RL-<版本>-win-x64-portable.zip`。三份 TOS 对象均在 `ota/xr-rl/`。下载中心页面若需要手动下载入口，同批更新 `data.json` 并引用相同对象。
+
+将产品发布工具签出的公开清单保存为 `ota/xr-rl/latest.json`，随 `releases/xr-rl-<版本>.json` 一起审核。验证需 Node.js 18 或更新版本。控制仓核对 Ed25519 签名、公开渠道、产品、版本及每份文件的名称、长度和 SHA256。禁止提交内测清单和签名私钥。保留的旧工件按既有引用和审计流程处理。安装包先完成 TOS 校验及 GitHub Release 公开，再由工作流同步公开清单到 TOS 与 GitHub Pages。首次正式发布前无需占位清单。
+
+
 根据产品更新 `data.json`、`update/software.yaml` 或对应的 `latest.yml`。
 然后执行：
 

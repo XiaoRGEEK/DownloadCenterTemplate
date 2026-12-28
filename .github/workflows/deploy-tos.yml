@@ -67,6 +67,14 @@ jobs:
               case "${file}" in
                 releases/audit/*)
                   ;;
+                ota/xr-rl/latest.json)
+                  # A public RL feed change must pass the same approval as the assets.
+                  tag="xr-rl-$(jq -er '.release.version' ota/xr-rl/latest.json)"
+                  grep -Fxq "$(printf 'A\t%s' "releases/$tag.json")" "$RUNNER_TEMP/changes.tsv" || {
+                    echo "RL feed requires the matching new Release manifest" >&2
+                    exit 1
+                  }
+                  ;;
                 releases/*.json)
                   if [[ "${status}" != A* ]]; then
                     echo "Release manifests are immutable: ${status} ${file}" >&2
@@ -334,7 +342,7 @@ jobs:
 
           while IFS=$'\t' read -r status file rest; do
             case "${file}" in
-              data.json|index.html|style.css|update/software.yaml|firmware/mxbit/version.yaml|firmware/xr-base/version.yaml|firmware/xr-car-tail/version.yaml|firmware/xr-aud-01/version.yaml|firmware/xr-zero-imu/version.yaml|firmware/xr-zero-imu/production.yaml|firmware/xr-zero-imu/f030/layout3/2s/version.yaml|firmware/xr-zero-imu/f030/layout3/3s/version.yaml|software/pc/latest.yml|software/pc/moxin/latest.yml|ota/xr-studio/latest.yml|ota/xr-studio/latest-mac.yml|software/image/*|software/ios/*|docs/*.html|docs/assets/*)
+              data.json|index.html|style.css|update/software.yaml|firmware/mxbit/version.yaml|firmware/xr-base/version.yaml|firmware/xr-car-tail/version.yaml|firmware/xr-aud-01/version.yaml|firmware/xr-zero-imu/version.yaml|firmware/xr-zero-imu/production.yaml|firmware/xr-zero-imu/f030/layout3/2s/version.yaml|firmware/xr-zero-imu/f030/layout3/3s/version.yaml|software/pc/latest.yml|software/pc/moxin/latest.yml|ota/xr-studio/latest.yml|ota/xr-studio/latest-mac.yml|ota/xr-rl/latest.json|software/image/*|software/ios/*|docs/*.html|docs/assets/*)
                 if [[ "${status}" == D* || "${status}" == R* ]]; then
                   echo "TOS deletion/rename is forbidden in deployment: ${status} ${file}" >&2
                   exit 1
@@ -342,7 +350,7 @@ jobs:
                 case "${file}" in
                   data.json)
                     printf '%s\n' "${file}" >> "${RUNNER_TEMP}/deploy-final.txt" ;;
-                  index.html|update/software.yaml|firmware/mxbit/version.yaml|firmware/xr-base/version.yaml|firmware/xr-car-tail/version.yaml|firmware/xr-aud-01/version.yaml|firmware/xr-zero-imu/version.yaml|firmware/xr-zero-imu/production.yaml|firmware/xr-zero-imu/f030/layout3/2s/version.yaml|firmware/xr-zero-imu/f030/layout3/3s/version.yaml|software/pc/latest.yml|software/pc/moxin/latest.yml|ota/xr-studio/latest.yml|ota/xr-studio/latest-mac.yml)
+                  index.html|update/software.yaml|firmware/mxbit/version.yaml|firmware/xr-base/version.yaml|firmware/xr-car-tail/version.yaml|firmware/xr-aud-01/version.yaml|firmware/xr-zero-imu/version.yaml|firmware/xr-zero-imu/production.yaml|firmware/xr-zero-imu/f030/layout3/2s/version.yaml|firmware/xr-zero-imu/f030/layout3/3s/version.yaml|software/pc/latest.yml|software/pc/moxin/latest.yml|ota/xr-studio/latest.yml|ota/xr-studio/latest-mac.yml|ota/xr-rl/latest.json)
                     printf '%s\n' "${file}" >> "${RUNNER_TEMP}/deploy-entrypoints.txt" ;;
                   *) printf '%s\n' "${file}" >> "${RUNNER_TEMP}/deploy-assets.txt" ;;
                 esac

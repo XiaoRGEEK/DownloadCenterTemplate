@@ -39,6 +39,15 @@ jobs:
           cp index.html style.css logo.png data.json _site/
           cp -R software/image software/ios _site/software/
           cp -R docs/. _site/docs/
+          if [[ -f ota/xr-rl/latest.json ]]; then
+            # Even a manual Pages run must not advertise an unpublished draft.
+            version="$(jq -er '.release.version' ota/xr-rl/latest.json)"
+            curl -fsS --retry 3 \
+              "https://api.github.com/repos/XiaoRGEEK/DownloadCenterTemplate/releases/tags/xr-rl-$version" \
+              | jq -e '.draft == false and .prerelease == false' >/dev/null
+            mkdir -p _site/ota/xr-rl
+            cp ota/xr-rl/latest.json _site/ota/xr-rl/
+          fi
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload site artifact
